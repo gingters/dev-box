@@ -15,6 +15,7 @@ scripts/test-devcontainer.sh
 scripts/trivy-summary.ts
 scripts/trivy-fs-summary.ts
 scripts/check-conventional-commit.ts
+scripts/open-signed-digest-pr.ts
 scripts/tsconfig.json
 scripts/node-builtins.d.ts
 auth/
