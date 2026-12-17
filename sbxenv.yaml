@@ -1,0 +1,12 @@
+# Experimental declarative configuration for `sbx env plan` / `sbx env create`.
+# Security note: in production, place sbxenv.yaml outside the writable project workspace
+# so agents inside the sandbox cannot modify host-side lifecycle definitions.
+
+schemaVersion: "1"
+name: dev-box
+agent: claude
+workspace: .
+env:
+  AGY_CLI_DISABLE_AUTO_UPDATE: "true"
+  DEVBOX_MODE: sbx
+  DEVBOX_HOST: dev-box

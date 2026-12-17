@@ -1,0 +1,8 @@
+{
+  "name": "devbox-conventional-commits",
+  "private": true,
+  "description": "Integrity-pinned @conventional-commits/parser (same parser as release-please) for commit-msg and PR-title checks.",
+  "dependencies": {
+    "@conventional-commits/parser": "0.4.1"
+  }
+}

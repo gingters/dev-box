@@ -1,0 +1,73 @@
+# Interactive Zsh configuration (Oh My Zsh + Powerlevel10k + DevBox startup banner)
+
+# Render the DevBox banner once after startup, once the terminal grid is sized.
+if [[ -o interactive && -t 1 && ${TERM:-dumb} != dumb &&
+      -r "$HOME/.config/devbox-banner.sh" ]]; then
+  autoload -Uz add-zsh-hook
+  _devbox_first_prompt() {
+    add-zsh-hook -d precmd _devbox_first_prompt
+    [[ -t 1 && -r "$HOME/.config/devbox-banner.sh" ]] || return 0
+
+    local columns=$COLUMNS size
+    if size=$(stty size </dev/tty 2>/dev/null) && [[ ${size##* } == <1-> ]]; then
+      columns=${size##* }
+    fi
+    (( ${+functions[_devbox_original_p9k_prompt]} )) ||
+      zsh -f "$HOME/.config/devbox-banner.sh" "$columns" "${USERNAME:-$USER}"
+    return 0
+  }
+  add-zsh-hook precmd _devbox_first_prompt
+elif [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
+  source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
+fi
+
+# Oh My Zsh + Powerlevel10k
+export ZSH="$HOME/.oh-my-zsh"
+ZSH_THEME="powerlevel10k/powerlevel10k"
+zstyle ':omz:update' mode disabled
+
+plugins=(git dotnet)
+
+if [[ -r "$ZSH/oh-my-zsh.sh" ]]; then
+  source "$ZSH/oh-my-zsh.sh"
+fi
+
+# Preferred editor
+export EDITOR=nano
+export VISUAL=nano
+
+# Convenience aliases
+alias cls='clear'
+alias cop='copilot --banner --log-level all'
+
+# Zsh extensions & fzf (Debian packages)
+[[ -r /usr/share/doc/fzf/examples/key-bindings.zsh ]] && source /usr/share/doc/fzf/examples/key-bindings.zsh
+[[ -r /usr/share/doc/fzf/examples/completion.zsh ]] && source /usr/share/doc/fzf/examples/completion.zsh
+[[ -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ]] && source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+[[ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]] && source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+
+# Cached CLI completions (regenerated only when the binary is updated)
+_cached_completion() {
+  local name=$1 cache="$HOME/.cache/$1-completion.zsh"; shift
+  (( $+commands[$name] )) || return 0
+  if [[ ! -s $cache || $commands[$name] -nt $cache ]]; then
+    mkdir -p "${cache:h}"
+    "$@" > "$cache" 2>/dev/null || return 0
+  fi
+  source "$cache"
+}
+_cached_completion docker docker completion zsh
+_cached_completion herdr herdr completion zsh
+_cached_completion gh gh completion -s zsh
+unfunction _cached_completion
+
+# Powerlevel10k styling
+[[ -r "$HOME/.p10k.zsh" ]] && source "$HOME/.p10k.zsh"
+
+# Resize handling for the Ghostty startup banner and prompt
+if [[ ${TERM_PROGRAM:-} == ghostty && -r "$HOME/.config/devbox-ghostty.zsh" ]]; then
+  source "$HOME/.config/devbox-ghostty.zsh"
+fi
+
+# Optional user-specific overrides (e.g. bind-mounted read-only)
+[[ -r "$HOME/.zshrc.local" ]] && source "$HOME/.zshrc.local"

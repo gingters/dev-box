@@ -1,0 +1,29 @@
+{
+  "name": "devbox",
+  "build": {
+    "dockerfile": "../Dockerfile",
+    "context": ".."
+  },
+  "overrideCommand": true,
+  "privileged": true,
+  "runArgs": [
+    "--add-host=host.docker.internal:host-gateway"
+  ],
+  "remoteUser": "agent",
+  "updateRemoteUserUID": true,
+  "appPort": [
+    "127.0.0.1:2222:22"
+  ],
+  "containerEnv": {
+    "DEVBOX_MODE": "devcontainer",
+    "AGY_CLI_DISABLE_AUTO_UPDATE": "true"
+  },
+  "postStartCommand": "/usr/local/bin/dev-init devcontainer",
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "terminal.integrated.defaultProfile.linux": "zsh"
+      }
+    }
+  }
+}

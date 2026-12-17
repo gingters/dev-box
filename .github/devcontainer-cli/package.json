@@ -1,0 +1,8 @@
+{
+  "name": "devbox-devcontainer-cli",
+  "private": true,
+  "description": "Integrity-pinned @devcontainers/cli (SHA-512 lockfile) for local and CI Dev Container integration tests.",
+  "dependencies": {
+    "@devcontainers/cli": "0.93.0"
+  }
+}

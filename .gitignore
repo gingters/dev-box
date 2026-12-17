@@ -1,0 +1,7 @@
+.env
+auth/
+workspace/
+node_modules/
+*.tar
+*.log
+.DS_Store
