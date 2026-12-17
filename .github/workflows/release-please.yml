@@ -18,9 +18,7 @@ env:
 jobs:
   release-please:
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-      pull-requests: write
+    permissions: {}
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
@@ -28,11 +26,21 @@ jobs:
       major: ${{ steps.release.outputs.major }}
       minor: ${{ steps.release.outputs.minor }}
     steps:
+      - name: Generate GitHub App token (for signed commits & CI triggers)
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
       - name: Run Release Please
         id: release
         uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         with:
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
@@ -190,7 +198,6 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
-      pull-requests: write
       packages: read
       security-events: write
     steps:
@@ -321,33 +328,23 @@ jobs:
             gh release edit "${TAG_NAME}" --repo "${GITHUB_REPOSITORY}" --notes-file /tmp/release-body.md
           fi
 
-      - name: Open PR pinning published image digest in docs & config
+      - name: Generate GitHub App token for signed digest-pin PR
+        if: ${{ needs.merge-manifests.outputs.manifest_digest != '' }}
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open PR pinning published image digest in docs & config (GitHub-signed commit)
         if: ${{ needs.merge-manifests.outputs.manifest_digest != '' }}
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
           MANIFEST_DIGEST: ${{ needs.merge-manifests.outputs.manifest_digest }}
-        run: |
-          set -euo pipefail
-          ./scripts/pin-release-digest.sh "${TAG_NAME}" "${MANIFEST_DIGEST}"
-          if git diff --quiet; then
-            echo "No digest updates needed."
-            exit 0
-          fi
-          branch="chore/pin-digest-${TAG_NAME}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b "${branch}"
-          git add README.md .env.pi.example docker-compose.pi.yml
-          git commit -m "chore(docs): pin published image digest for ${TAG_NAME}"
-          git push -u "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "${branch}" --force
-          gh pr create \
-            --repo "${GITHUB_REPOSITORY}" \
-            --base main \
-            --head "${branch}" \
-            --title "chore(docs): pin image digest for ${TAG_NAME}" \
-            --body "Updates \`README.md\`, \`.env.pi.example\`, and \`docker-compose.pi.yml\` to the immutable multi-arch manifest digest published for \`${TAG_NAME}\`: \`${MANIFEST_DIGEST}\`." \
-            || true
+        run: node scripts/open-signed-digest-pr.ts "${TAG_NAME}" "${MANIFEST_DIGEST}"
 
       - name: Upload SBOM SARIF (amd64) to GitHub Code Scanning
         uses: github/codeql-action/upload-sarif@85fbd84f16fa50e45d9220231f4d97196476e3bf # codeql-bundle-v2.27.7

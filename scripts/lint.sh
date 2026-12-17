@@ -25,7 +25,7 @@ step() {
 }
 
 BASH_FILES=(devbox scripts/dev-init.sh scripts/sbx-up.sh scripts/lint.sh scripts/pin-release-digest.sh scripts/test-devcontainer.sh .githooks/pre-commit .githooks/commit-msg)
-TS_FILES=(scripts/trivy-summary.ts scripts/trivy-fs-summary.ts scripts/check-conventional-commit.ts)
+TS_FILES=(scripts/trivy-summary.ts scripts/trivy-fs-summary.ts scripts/check-conventional-commit.ts scripts/open-signed-digest-pr.ts)
 ZSH_FILES=(config/devbox-banner.sh config/zshrc config/devbox-ghostty.zsh)
 JSON_FILES=(.devcontainer/devcontainer.json release-please-config.json .release-please-manifest.json .markdownlint-cli2.jsonc config/npm-agents/package.json config/playwright/package.json .github/cdxgen/package.json .github/markdownlint/package.json .github/devcontainer-cli/package.json .github/conventional-commits/package.json scripts/tsconfig.json)
 YAML_FILES=(docker-compose.pi.yml sbxenv.yaml .hadolint.yaml .yamllint.yml .github/dependabot.yml .github/workflows/*.yml)

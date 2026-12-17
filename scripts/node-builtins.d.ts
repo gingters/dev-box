@@ -16,6 +16,25 @@ declare const console: {
   error(...data: unknown[]): void;
 };
 
+declare const Buffer: {
+  from(input: string, encoding: "utf8"): { toString(encoding: "base64"): string };
+};
+
+interface FetchResponse {
+  readonly ok: boolean;
+  readonly status: number;
+  text(): Promise<string>;
+}
+
+declare function fetch(
+  input: string,
+  init?: {
+    method?: string;
+    headers?: Record<string, string>;
+    body?: string;
+  },
+): Promise<FetchResponse>;
+
 declare module "node:fs" {
   export function existsSync(path: string): boolean;
   export function readFileSync(path: string, encoding: "utf8"): string;
