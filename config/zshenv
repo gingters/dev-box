@@ -1,0 +1,24 @@
+# Sourced by zsh for both interactive logins and non-interactive SSH/Herdr commands.
+# Ensures all toolchains, coding agents, and runtime proxy env vars work over sshd.
+
+export HOME="/home/agent"
+export DOTNET_ROOT="/usr/share/dotnet"
+export DOTNET_RUNNING_IN_CONTAINER="true"
+export DOTNET_USE_POLLING_FILE_WATCHER="true"
+export DOTNET_CLI_TELEMETRY_OPTOUT="1"
+export GOROOT="/usr/local/go"
+export GOPATH="/go"
+export RUSTUP_HOME="/usr/local/rustup"
+export CARGO_HOME="/usr/local/cargo"
+export NPM_CONFIG_PREFIX="/usr/local/share/npm-global"
+export PLAYWRIGHT_BROWSERS_PATH="/ms-playwright"
+export NODE_PATH="/opt/playwright/node_modules"
+export AGY_CLI_DISABLE_AUTO_UPDATE="true"
+
+export PATH="/usr/local/cargo/bin:/usr/local/go/bin:/go/bin:/home/agent/.local/bin:/opt/python/bin:/usr/local/share/npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/share/dotnet"
+
+# Forward non-secret runtime environment (e.g. sbx HTTP proxy, CA certs, optional LLM proxy) into SSH sessions
+if [ -r /run/devbox/runtime.env ]; then
+  # shellcheck disable=SC1091
+  . /run/devbox/runtime.env
+fi

@@ -1,0 +1,6 @@
+failure-threshold: warning
+ignored:
+  # Debian apt packages intentionally track the pinned Debian 13 base image security updates
+  - DL3008
+  # Intentional word-splitting for PLAYWRIGHT_BROWSERS build arg
+  - SC2086

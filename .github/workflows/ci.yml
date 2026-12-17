@@ -1,0 +1,246 @@
+name: CI
+
+on:
+  pull_request:
+    types:
+      - opened
+      - edited
+      - reopened
+      - synchronize
+  push:
+    branches:
+      - main
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:latest@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  ZIZMOR_IMAGE: ghcr.io/zizmorcore/zizmor:latest@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516
+  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:latest@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  pr-title:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.user.login != 'github-actions[bot]' &&
+      !startsWith(github.event.pull_request.head.ref, 'release-please--') &&
+      !startsWith(github.event.pull_request.head.ref, 'chore/pin-digest-')
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Reject Conventional Commit format in PR title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          npm --prefix .github/conventional-commits ci --ignore-scripts --silent
+          node scripts/check-conventional-commit.ts --forbid-pr-title "$PR_TITLE"
+
+  lint-and-security:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository (full history for secret scan)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Prepare CI report directory
+        run: |
+          mkdir -p ci-reports
+          cat > ci-reports/SUMMARY.md <<'EOF'
+          # CI Lint & Security Report
+
+          | Check | Status | Details |
+          |---|---|---|
+          EOF
+
+      - name: Check Bash syntax (bash -n)
+        run: |
+          set -euo pipefail
+          {
+            bash -n devbox
+            bash -n scripts/dev-init.sh
+            bash -n scripts/sbx-up.sh
+            bash -n scripts/lint.sh
+            bash -n scripts/pin-release-digest.sh
+            bash -n scripts/test-devcontainer.sh
+            bash -n .githooks/pre-commit
+            bash -n .githooks/commit-msg
+          } 2>&1 | tee ci-reports/bash-syntax.txt
+          echo "| Bash syntax (\`bash -n\`) | PASS | 8 scripts checked |" >> ci-reports/SUMMARY.md
+
+      - name: ShellCheck
+        run: |
+          set -euo pipefail
+          shellcheck -S warning devbox scripts/dev-init.sh scripts/sbx-up.sh scripts/lint.sh scripts/pin-release-digest.sh scripts/test-devcontainer.sh .githooks/pre-commit .githooks/commit-msg \
+            2>&1 | tee ci-reports/shellcheck.txt
+          echo "| ShellCheck (\`-S warning\`) | PASS | 0 warnings/errors |" >> ci-reports/SUMMARY.md
+
+      - name: Check Zsh syntax (zsh -n)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends zsh >/dev/null
+          {
+            zsh -n config/devbox-banner.sh
+            zsh -n config/zshrc
+            zsh -n config/devbox-ghostty.zsh
+          } 2>&1 | tee ci-reports/zsh-syntax.txt
+          echo "| Zsh syntax (\`zsh -n\`) | PASS | 3 configs checked |" >> ci-reports/SUMMARY.md
+
+      - name: Check TypeScript syntax (Node stripTypeScriptTypes + --check)
+        run: |
+          set -euo pipefail
+          {
+            for f in scripts/trivy-summary.ts scripts/trivy-fs-summary.ts scripts/check-conventional-commit.ts; do
+              node --no-warnings -e 'const fs = require("node:fs"), { stripTypeScriptTypes } = require("node:module"); process.stdout.write(stripTypeScriptTypes(fs.readFileSync(process.argv[1], "utf8")));' "$f" \
+                | node --input-type=module --check
+            done
+          } 2>&1 | tee ci-reports/ts-syntax.txt
+          echo "| TypeScript syntax (\`node\`) | PASS | 3 scripts checked |" >> ci-reports/SUMMARY.md
+
+      - name: Validate JSON files
+        run: |
+          set -euo pipefail
+          {
+            for f in \
+              .devcontainer/devcontainer.json \
+              release-please-config.json \
+              .release-please-manifest.json \
+              .markdownlint-cli2.jsonc \
+              config/npm-agents/package.json \
+              config/playwright/package.json \
+              .github/cdxgen/package.json \
+              .github/markdownlint/package.json \
+              .github/devcontainer-cli/package.json \
+              .github/conventional-commits/package.json \
+              scripts/tsconfig.json; do
+              node -e 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))' "$f"
+            done
+          } 2>&1 | tee ci-reports/json-validation.txt
+          echo "| JSON validation | PASS | 11 files valid |" >> ci-reports/SUMMARY.md
+
+      - name: Lint YAML files (yamllint)
+        uses: ibiqlik/action-yamllint@2576378a8e339169678f9939646ee3ee325e845c # v3.1.1
+        with:
+          config_file: .yamllint.yml
+          file_or_dir: |
+            docker-compose.pi.yml
+            sbxenv.yaml
+            .hadolint.yaml
+            .yamllint.yml
+            .github/dependabot.yml
+            .github/workflows
+
+      - name: Record yamllint status
+        run: echo "| YAML lint (\`yamllint\`) | PASS | all YAML & workflows valid |" >> ci-reports/SUMMARY.md
+
+      - name: Validate Docker Compose configuration
+        run: |
+          set -euo pipefail
+          docker compose -f docker-compose.pi.yml config --quiet 2>&1 | tee ci-reports/compose-validation.txt
+          echo "| Docker Compose config | PASS | \`docker-compose.pi.yml\` valid |" >> ci-reports/SUMMARY.md
+
+      - name: Lint Dockerfile (Hadolint)
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: Dockerfile
+          config: .hadolint.yaml
+          output-file: ci-reports/hadolint.sarif
+          format: sarif
+
+      - name: Record Hadolint status
+        run: echo "| Dockerfile lint (\`hadolint\`) | PASS | see \`hadolint.sarif\` |" >> ci-reports/SUMMARY.md
+
+      - name: Lint Markdown files (markdownlint-cli2 via SHA-512 lockfile)
+        run: |
+          set -euo pipefail
+          npm --prefix .github/markdownlint ci --ignore-scripts --silent
+          .github/markdownlint/node_modules/.bin/markdownlint-cli2 "**/*.md" 2>&1 | tee ci-reports/markdownlint.txt
+          echo "| Markdown lint (\`markdownlint-cli2\`) | PASS | 0 issues |" >> ci-reports/SUMMARY.md
+
+      - name: Secret scanning (Gitleaks digest-pinned OCI image)
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${PWD}:/repo:ro" \
+            "${GITLEAKS_IMAGE}" git --redact --config /repo/.gitleaks.toml /repo \
+            2>&1 | tee ci-reports/gitleaks.txt
+          echo "| Secret scan (\`gitleaks\`) | PASS | no leaks found |" >> ci-reports/SUMMARY.md
+
+      - name: Audit GitHub Actions workflows & Dependabot (zizmor digest-pinned OCI image)
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${PWD}:/work:ro" \
+            -w /work \
+            "${ZIZMOR_IMAGE}" --offline .github/workflows .github/dependabot.yml \
+            2>&1 | tee ci-reports/zizmor.txt
+          echo "| GitHub Actions security (\`zizmor\`) | PASS | 0 findings |" >> ci-reports/SUMMARY.md
+
+      - name: Misconfiguration & secret scan (Trivy digest-pinned OCI image)
+        id: trivy_fs
+        run: |
+          set -euo pipefail
+          mkdir -p trivy-cache
+          docker run --rm \
+            -v "${PWD}:/src:ro" \
+            -v "${PWD}/ci-reports:/out" \
+            -v "${PWD}/trivy-cache:/root/.cache/trivy" \
+            "${TRIVY_IMAGE}" fs \
+            --scanners misconfig,secret \
+            --severity HIGH,CRITICAL \
+            --skip-dirs .github/markdownlint/node_modules,.github/cdxgen/node_modules,.github/devcontainer-cli/node_modules,.github/conventional-commits/node_modules \
+            --format json \
+            --output /out/trivy-fs.json \
+            --exit-code 0 \
+            /src
+          docker run --rm \
+            -v "${PWD}/ci-reports:/out" \
+            "${TRIVY_IMAGE}" convert \
+            --scanners misconfig,secret \
+            --format table \
+            --output /out/trivy-fs.txt \
+            --exit-code 1 \
+            /out/trivy-fs.json
+
+      - name: Record Trivy status & publish step summary
+        if: always()
+        env:
+          TRIVY_OUTCOME: ${{ steps.trivy_fs.outcome }}
+        run: |
+          if [ "$TRIVY_OUTCOME" = "success" ]; then
+            trivy_status="PASS"
+          elif [ "$TRIVY_OUTCOME" = "skipped" ]; then
+            trivy_status="SKIP"
+          else
+            trivy_status="FAIL"
+          fi
+          echo "| Trivy fs (\`misconfig,secret\`) | ${trivy_status} | see table below & \`trivy-fs.json\` |" >> ci-reports/SUMMARY.md
+          if [ -s ci-reports/trivy-fs.json ]; then
+            {
+              echo ""
+              node scripts/trivy-fs-summary.ts ci-reports/trivy-fs.json
+            } >> ci-reports/SUMMARY.md
+          fi
+          cat ci-reports/SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload CI lint & security report artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-lint-and-security-reports-${{ github.run_number }}
+          path: ci-reports/*
+          if-no-files-found: warn
+          retention-days: 30

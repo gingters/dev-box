@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Git pre-commit hook installed via `./devbox install-hooks` (`git config core.hooksPath .githooks`).
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+exec "${ROOT_DIR}/scripts/lint.sh" --staged

@@ -1,0 +1,8 @@
+{
+  "name": "devbox-playwright",
+  "private": true,
+  "description": "SHA-512 lockfile-pinned Playwright runtime.",
+  "dependencies": {
+    "playwright": "1.66.0"
+  }
+}

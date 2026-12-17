@@ -1,0 +1,9 @@
+{
+  "name": "devbox-agents",
+  "private": true,
+  "description": "SHA-512 lockfile-pinned npm coding agent CLIs (Codex & GitHub Copilot CLI).",
+  "dependencies": {
+    "@github/copilot": "1.0.128",
+    "@openai/codex": "0.177.4"
+  }
+}
