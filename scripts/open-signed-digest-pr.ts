@@ -1,17 +1,14 @@
 #!/usr/bin/env node
 /**
  * Updates published GHCR image digest references (`README.md`, `.env.pi.example`,
- * `docker-compose.pi.yml`) and opens a Pull Request with a GitHub-signed commit
- * via the GraphQL `createCommitOnBranch` mutation (requires a GitHub App token
- * in `GH_TOKEN` so GitHub signs the commit as `Verified`).
+ * `docker-compose.pi.yml`) fetched directly from current `main` (`baseSha`) so newer
+ * edits on `main` can never be overwritten, and creates a GitHub-signed commit via
+ * GraphQL `createCommitOnBranch` (directly on `main` when the GitHub App is a bypass
+ * actor, or via a signed PR with auto-merge fallback).
  *
  * Usage:
  *   GH_TOKEN=... GITHUB_REPOSITORY=owner/repo node scripts/open-signed-digest-pr.ts <tag> <sha256:digest>
  */
-
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 interface FileAddition {
   path: string;
@@ -22,10 +19,16 @@ interface GitHubRefResponse {
   object?: { sha?: string };
 }
 
+interface GitHubContentResponse {
+  content?: string;
+  encoding?: string;
+}
+
 interface GitHubPrItem {
   number: number;
   node_id: string;
   html_url: string;
+  auto_merge?: unknown;
 }
 
 interface GraphQlCommitResponse {
@@ -104,15 +107,34 @@ async function main(): Promise<number> {
     return 1;
   }
   const [owner] = repo.split("/");
-
-  const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-  const rootDir = path.resolve(scriptDir, "..");
   const pinnedRef = `ghcr.io/gingters/dev-box:${tag}@${digest}`;
+  const isGh = process.env.GITHUB_ACTIONS === "true";
+  const warnPrefix = isGh ? "::warning::" : "WARN: ";
+
+  // Resolve current HEAD of `main` first, then read target files at that exact `baseSha`
+  // so edits merged to `main` during the build are never overwritten.
+  const { data: mainRef } = await ghJson<GitHubRefResponse>(
+    "GET",
+    `/repos/${repo}/git/ref/heads/main`,
+    token,
+  );
+  const baseSha = mainRef.object?.sha;
+  if (!baseSha) {
+    throw new Error("Could not resolve HEAD SHA of main.");
+  }
 
   const additions: FileAddition[] = [];
   for (const rel of TARGET_FILES) {
-    const full = path.join(rootDir, rel);
-    const original = fs.readFileSync(full, "utf8");
+    const encodedPath = rel.split("/").map(encodeURIComponent).join("/");
+    const { data: fileObj } = await ghJson<GitHubContentResponse>(
+      "GET",
+      `/repos/${repo}/contents/${encodedPath}?ref=${encodeURIComponent(baseSha)}`,
+      token,
+    );
+    if (!fileObj.content || fileObj.encoding !== "base64") {
+      throw new Error(`Could not fetch base64 content for ${rel} at ${baseSha}.`);
+    }
+    const original = Buffer.from(fileObj.content.replace(/\s+/g, ""), "base64").toString("utf8");
     const updated = original.replace(DIGEST_PATTERN, pinnedRef);
     if (updated !== original) {
       additions.push({
@@ -123,18 +145,8 @@ async function main(): Promise<number> {
   }
 
   if (additions.length === 0) {
-    console.log("No digest updates needed.");
+    console.log("No digest updates needed at current main HEAD.");
     return 0;
-  }
-
-  const { data: mainRef } = await ghJson<GitHubRefResponse>(
-    "GET",
-    `/repos/${repo}/git/ref/heads/main`,
-    token,
-  );
-  const baseSha = mainRef.object?.sha;
-  if (!baseSha) {
-    throw new Error("Could not resolve HEAD SHA of main.");
   }
 
   const commitMutation = `
@@ -186,7 +198,7 @@ async function main(): Promise<number> {
     `Direct commit to main blocked by branch ruleset (${directRes.errors[0].message}); falling back to signed PR with auto-merge.`,
   );
 
-  // 2. Fallback: create/update branch, push GitHub-signed commit, open PR, and enable Auto-Merge.
+  // 2. Fallback: create/update branch at `baseSha`, push GitHub-signed commit, open PR, and enable Auto-Merge.
   const branch = `chore/pin-digest-${tag}`;
 
   const createRef = await ghJson<unknown>(
@@ -262,6 +274,11 @@ async function main(): Promise<number> {
     console.log(`Opened pull request: ${pr.html_url}`);
   }
 
+  if (pr.auto_merge) {
+    console.log(`Auto-merge already enabled on PR #${pr.number}.`);
+    return 0;
+  }
+
   if (pr.node_id) {
     const { data: amRes } = await ghJson<GraphQlAutoMergeResponse>(
       "POST",
@@ -279,7 +296,14 @@ async function main(): Promise<number> {
       },
     );
     if (amRes.errors && amRes.errors.length > 0) {
-      console.log(`Note: auto-merge could not be enabled (${amRes.errors[0].message}).`);
+      const msg = amRes.errors[0].message;
+      if (/already enabled|clean status/i.test(msg)) {
+        console.log(`Auto-merge status on PR #${pr.number}: ${msg}`);
+      } else {
+        console.error(
+          `${warnPrefix}Could not enable auto-merge on PR #${pr.number} (${pr.html_url}): ${msg}. Merge manually if needed.`,
+        );
+      }
     } else {
       console.log(`Auto-merge enabled on PR #${pr.number}.`);
     }

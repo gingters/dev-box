@@ -84,14 +84,18 @@ jobs:
         with:
           driver-opts: image=${{ env.BUILDKIT_IMAGE }}
 
-      - name: Build local image for pre-push verification
+      - name: Build local image once with final OCI labels (no rebuild before push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: ${{ matrix.platform }}
           load: true
           push: false
-          tags: devbox-release-test:local
+          tags: ${{ steps.repo.outputs.image }}:staging-${{ matrix.arch }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.release-please.outputs.version }}
           cache-from: type=gha,scope=${{ matrix.platform }}
           cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
 
@@ -101,26 +105,31 @@ jobs:
           df -h
 
       - name: Gate 1 — Dev Container CLI end-to-end integration test
-        run: ./scripts/test-devcontainer.sh devbox-release-test:local
+        env:
+          IMAGE: ${{ steps.repo.outputs.image }}
+          ARCH: ${{ matrix.arch }}
+        run: ./scripts/test-devcontainer.sh "${IMAGE}:staging-${ARCH}"
 
       - name: Install integrity-pinned cdxgen (SHA-512 lockfile)
         run: npm --prefix .github/cdxgen ci --ignore-scripts --silent
 
       - name: Generate CycloneDX SBOM (cdxgen) & run Trivy scans (pre-push)
         env:
+          IMAGE: ${{ steps.repo.outputs.image }}
           TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
           ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
           mkdir -p scan-artifacts trivy-cache
 
+          local_img="${IMAGE}:staging-${ARCH}"
           sbom_file="devbox-${TAG_NAME}-linux-${ARCH}.cdx.json"
 
           # 1. CycloneDX SBOM via SHA-512 lockfile-pinned cdxgen
           .github/cdxgen/node_modules/.bin/cdxgen \
             -t docker \
             -o "${PWD}/scan-artifacts/${sbom_file}" \
-            devbox-release-test:local
+            "$local_img"
           rm -rf /tmp/docker-images-* /tmp/cdxgen* || true
 
           # 2. Trivy SBOM scan (run once to JSON, convert to SARIF & table)
@@ -155,7 +164,7 @@ jobs:
             --scanners vuln,secret \
             --format json \
             --output "/out/devbox-${TAG_NAME}-linux-${ARCH}-trivy-image.json" \
-            devbox-release-test:local
+            "$local_img"
 
           docker run --rm \
             -v "${PWD}/scan-artifacts:/out" \
@@ -182,8 +191,6 @@ jobs:
           node scripts/trivy-gate.ts \
             "scan-artifacts/devbox-${TAG_NAME}-linux-${ARCH}-trivy-image.json" \
             .trivyignore.yaml
-          docker rmi devbox-release-test:local || true
-          docker image prune -f || true
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -192,25 +199,24 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push verified architecture digest to GHCR
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: ${{ matrix.platform }}
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ needs.release-please.outputs.version }}
-          outputs: type=image,name=${{ steps.repo.outputs.image }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=${{ matrix.platform }}
-
-      - name: Export digest
+      - name: Push exact scanned image to GHCR and export digest (no rebuild)
         env:
-          DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE: ${{ steps.repo.outputs.image }}
+          ARCH: ${{ matrix.arch }}
         run: |
+          set -euo pipefail
+          local_img="${IMAGE}:staging-${ARCH}"
+          docker push "$local_img"
+          repo_digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$local_img")"
+          digest="${repo_digest#*@}"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Error: could not extract valid sha256 digest from '${repo_digest}'" >&2
+            exit 1
+          fi
+          echo "Pushed exact scanned image (${ARCH}): ${repo_digest}"
           mkdir -p /tmp/digests
-          touch "/tmp/digests/${DIGEST#sha256:}"
+          touch "/tmp/digests/${digest#sha256:}"
+          docker rmi "$local_img" || true
 
       - name: Upload digest artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -331,6 +337,11 @@ jobs:
           MANIFEST_DIGEST: ${{ needs.merge-manifests.outputs.manifest_digest }}
         run: |
           set -euo pipefail
+          is_draft="$(gh release view "${TAG_NAME}" --repo "${GITHUB_REPOSITORY}" --json isDraft --jq '.isDraft')"
+          if [ "$is_draft" != "true" ]; then
+            echo "Release ${TAG_NAME} is already published (immutable) — skipping asset upload and publication."
+            exit 0
+          fi
           gh release upload "${TAG_NAME}" release-artifacts/* --repo "${GITHUB_REPOSITORY}" --clobber
           if [ -n "${MANIFEST_DIGEST}" ]; then
             current_body="$(gh release view "${TAG_NAME}" --repo "${GITHUB_REPOSITORY}" --json body --jq '.body')"

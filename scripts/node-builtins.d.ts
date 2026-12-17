@@ -17,7 +17,10 @@ declare const console: {
 };
 
 declare const Buffer: {
-  from(input: string, encoding: "utf8"): { toString(encoding: "base64"): string };
+  from(
+    input: string,
+    encoding: "utf8" | "base64",
+  ): { toString(encoding: "utf8" | "base64"): string };
 };
 
 interface FetchResponse {
