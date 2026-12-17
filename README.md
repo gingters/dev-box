@@ -31,7 +31,7 @@ All pinned versions live in one `ARG` block at the top of [`Dockerfile`](Dockerf
 Multi-arch images (`linux/amd64` + `linux/arm64`) are published automatically on every Release Please release. Always pull by **tag + SHA-256 manifest digest** (never floating `:latest`); the exact digest is published in each [GitHub Release](https://github.com/gingters/dev-box/releases) and updated here automatically via `scripts/pin-release-digest.sh`:
 
 ```bash
-docker pull ghcr.io/gingters/dev-box:v0.1.0@sha256:<manifest-digest>
+docker pull ghcr.io/gingters/dev-box:v0.1.0@sha256:51a926a864b47ca48cabf536d0e052cea1666f40da78509eaf68ceb39b26e683
 ```
 
 You can also inspect the current multi-arch digest for any release tag at any time:
@@ -264,11 +264,11 @@ What `./devbox lint` (and `.githooks/pre-commit`) checks:
 - **CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):** Runs fast validation on every PR and push to `main` (`bash -n`, ShellCheck, `zsh -n`, JSON, `yamllint`, Docker Compose, Hadolint, `markdownlint-cli2`, Gitleaks, `zizmor`, Trivy `fs` misconfig/secret scan) — no heavy Docker build on PRs.
 - **Release Please + Image Build + SBOM/Trivy ([`.github/workflows/release-please.yml`](.github/workflows/release-please.yml)):**
   - Uses [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `chore:`) on `main` to maintain `CHANGELOG.md` and open release PRs.
-  - **Only when a Release Please release is created:**
-    1. Builds `linux/amd64` (`ubuntu-24.04`) and `linux/arm64` (native `ubuntu-24.04-arm`), gates each architecture on the end-to-end `@devcontainers/cli` integration test (DinD, SSH, Herdr, all agents & toolchains), and publishes a multi-arch manifest (`vX.Y.Z`, `X.Y.Z`, `X.Y`, `X`, `latest`) to GHCR.
-    2. Generates per-architecture **CycloneDX SBOMs** with **`cdxgen`** (`devbox-<tag>-linux-{amd64,arm64}.cdx.json`).
-    3. Runs **Trivy** vulnerability & secret scans over both the generated **CycloneDX SBOMs** (`trivy sbom` in JSON, SARIF, and table format) and the **built images** (`trivy image`), plus a `SHA256SUMS.txt`.
-    4. Attaches all SBOMs, Trivy reports, checksums, and the exact digest-pinned pull command (`ghcr.io/gingters/dev-box:<tag>@sha256:...`) to the **GitHub Release**, uploads SARIF to GitHub Code Scanning, and opens an automated PR updating the digest pin in `README.md`, `.env.pi.example`, and `docker-compose.pi.yml`.
+  - **Only when a Release Please release is created (as a Draft for Immutable Releases):**
+    1. Builds `linux/amd64` (`ubuntu-24.04`) and `linux/arm64` (native `ubuntu-24.04-arm`), runs the end-to-end `@devcontainers/cli` integration test, generates per-architecture CycloneDX SBOMs (`cdxgen`) and Trivy SBOM/image scans, and enforces **pre-push hard gates** (`0` secrets and `0` unwaived fixable `CRITICAL`/`HIGH` CVEs via `scripts/trivy-gate.ts` + `.trivyignore.yaml`) — nothing is pushed to GHCR if any gate fails.
+    2. Pushes verified digests and publishes the multi-arch manifest (`vX.Y.Z`, `X.Y.Z`, `X.Y`, `X`, `latest`) to GHCR.
+    3. Attaches all SBOMs, Trivy reports, `SHA256SUMS.txt`, and the exact digest-pinned pull command (`ghcr.io/gingters/dev-box:<tag>@sha256:...`) to the Draft release, then publishes it (`--draft=false`, locking it as an Immutable Release) and uploads SARIF to GitHub Code Scanning.
+    4. Pins the published manifest digest in `README.md`, `.env.pi.example`, and `docker-compose.pi.yml` via a GitHub-signed commit (`createCommitOnBranch`) directly on `main` (or via an auto-merge PR fallback).
 - **Dependabot ([`.github/dependabot.yml`](.github/dependabot.yml)):** Checks weekly (with a 7-day cooldown on all ecosystems) for updates to:
   - `docker` (`FROM` digest in `Dockerfile`, using `fix(deps)` so base-image bumps trigger Release Please),
   - `github-actions` (SHA-pinned actions, grouped weekly PR, `chore(ci)`),

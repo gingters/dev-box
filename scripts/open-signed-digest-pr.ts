@@ -24,6 +24,7 @@ interface GitHubRefResponse {
 
 interface GitHubPrItem {
   number: number;
+  node_id: string;
   html_url: string;
 }
 
@@ -36,6 +37,10 @@ interface GraphQlCommitResponse {
       };
     };
   };
+  errors?: Array<{ message: string }>;
+}
+
+interface GraphQlAutoMergeResponse {
   errors?: Array<{ message: string }>;
 }
 
@@ -122,8 +127,6 @@ async function main(): Promise<number> {
     return 0;
   }
 
-  const branch = `chore/pin-digest-${tag}`;
-
   const { data: mainRef } = await ghJson<GitHubRefResponse>(
     "GET",
     `/repos/${repo}/git/ref/heads/main`,
@@ -133,6 +136,58 @@ async function main(): Promise<number> {
   if (!baseSha) {
     throw new Error("Could not resolve HEAD SHA of main.");
   }
+
+  const commitMutation = `
+    mutation($input: CreateCommitOnBranchInput!) {
+      createCommitOnBranch(input: $input) {
+        commit {
+          oid
+          signature {
+            isValid
+          }
+        }
+      }
+    }
+  `;
+
+  // 1. Try committing the GitHub-signed digest pin directly onto `main`
+  //    (succeeds immediately when the GitHub App is listed as a bypass actor on `main`).
+  const { data: directRes } = await ghJson<GraphQlCommitResponse>(
+    "POST",
+    "/graphql",
+    token,
+    {
+      query: commitMutation,
+      variables: {
+        input: {
+          branch: {
+            repositoryNameWithOwner: repo,
+            branchName: "main",
+          },
+          expectedHeadOid: baseSha,
+          message: {
+            headline: `chore(docs): pin published image digest for ${tag}`,
+          },
+          fileChanges: { additions },
+        },
+      },
+    },
+  );
+
+  if (!directRes.errors || directRes.errors.length === 0) {
+    const commit = directRes.data?.createCommitOnBranch?.commit;
+    console.log(
+      `Committed signed digest pin directly to main: ${commit?.oid ?? "unknown"} (verified=${String(commit?.signature?.isValid)})`,
+    );
+    return 0;
+  }
+
+  console.log(
+    `Direct commit to main blocked by branch ruleset (${directRes.errors[0].message}); falling back to signed PR with auto-merge.`,
+  );
+
+  // 2. Fallback: create/update branch, push GitHub-signed commit, open PR, and enable Auto-Merge.
+  const branch = `chore/pin-digest-${tag}`;
 
   const createRef = await ghJson<unknown>(
     "POST",
@@ -150,25 +205,12 @@ async function main(): Promise<number> {
     );
   }
 
-  const mutation = `
-    mutation($input: CreateCommitOnBranchInput!) {
-      createCommitOnBranch(input: $input) {
-        commit {
-          oid
-          signature {
-            isValid
-          }
-        }
-      }
-    }
-  `;
-
   const { data: gqlRes } = await ghJson<GraphQlCommitResponse>(
     "POST",
     "/graphql",
     token,
     {
-      query: mutation,
+      query: commitMutation,
       variables: {
         input: {
           branch: {
@@ -200,24 +242,48 @@ async function main(): Promise<number> {
     token,
   );
 
+  let pr: GitHubPrItem;
   if (existingPrs.length > 0) {
-    console.log(`Pull request already open: ${existingPrs[0].html_url}`);
-    return 0;
+    pr = existingPrs[0];
+    console.log(`Pull request already open: ${pr.html_url}`);
+  } else {
+    const { data: createdPr } = await ghJson<GitHubPrItem>(
+      "POST",
+      `/repos/${repo}/pulls`,
+      token,
+      {
+        title: `Pin published image digest for ${tag}`,
+        head: branch,
+        base: "main",
+        body: `Updates \`README.md\`, \`.env.pi.example\`, and \`docker-compose.pi.yml\` to the immutable multi-arch manifest digest published for \`${tag}\`: \`${digest}\`.`,
+      },
+    );
+    pr = createdPr;
+    console.log(`Opened pull request: ${pr.html_url}`);
   }
 
-  const { data: createdPr } = await ghJson<GitHubPrItem>(
-    "POST",
-    `/repos/${repo}/pulls`,
-    token,
-    {
-      title: `Pin published image digest for ${tag}`,
-      head: branch,
-      base: "main",
-      body: `Updates \`README.md\`, \`.env.pi.example\`, and \`docker-compose.pi.yml\` to the immutable multi-arch manifest digest published for \`${tag}\`: \`${digest}\`.`,
-    },
-  );
-
-  console.log(`Opened pull request: ${createdPr.html_url}`);
+  if (pr.node_id) {
+    const { data: amRes } = await ghJson<GraphQlAutoMergeResponse>(
+      "POST",
+      "/graphql",
+      token,
+      {
+        query: `
+          mutation($pullRequestId: ID!) {
+            enablePullRequestAutoMerge(input: { pullRequestId: $pullRequestId, mergeMethod: MERGE }) {
+              pullRequest { number }
+            }
+          }
+        `,
+        variables: { pullRequestId: pr.node_id },
+      },
+    );
+    if (amRes.errors && amRes.errors.length > 0) {
+      console.log(`Note: auto-merge could not be enabled (${amRes.errors[0].message}).`);
+    } else {
+      console.log(`Auto-merge enabled on PR #${pr.number}.`);
+    }
+  }
   return 0;
 }
 

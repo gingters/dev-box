@@ -6,6 +6,7 @@
 .hadolint.yaml
 .markdownlint-cli2.jsonc
 .yamllint.yml
+.trivyignore.yaml
 .gitleaks.toml
 .release-please-manifest.json
 release-please-config.json
@@ -14,6 +15,7 @@ scripts/pin-release-digest.sh
 scripts/test-devcontainer.sh
 scripts/trivy-summary.ts
 scripts/trivy-fs-summary.ts
+scripts/trivy-gate.ts
 scripts/check-conventional-commit.ts
 scripts/open-signed-digest-pr.ts
 scripts/tsconfig.json
