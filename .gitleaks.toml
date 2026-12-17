@@ -1,0 +1,4 @@
+title = "devbox gitleaks configuration"
+
+[extend]
+useDefault = true

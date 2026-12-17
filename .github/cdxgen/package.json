@@ -1,0 +1,15 @@
+{
+  "name": "devbox-ci-cdxgen",
+  "private": true,
+  "description": "Pinned CycloneDX cdxgen installation with SHA-512 lockfile integrity for release SBOM generation.",
+  "dependencies": {
+    "@cyclonedx/cdxgen": "12.9.3"
+  },
+  "overrides": {
+    "body-parser": "2.4.0",
+    "css-what": "8.1.0",
+    "glob": "15.0.5",
+    "minimatch": "11.0.13",
+    "semver": "7.8.6"
+  }
+}

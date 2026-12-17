@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Git commit-msg hook: enforces Conventional Commits using the integrity-pinned
+# `@conventional-commits/parser` (same parser used by Release Please).
+# Enable via: ./devbox install-hooks
+
+MSG_FILE="${1:?Usage: commit-msg <commit-msg-file>}"
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+PARSER_DIR="${ROOT_DIR}/.github/conventional-commits"
+PARSER_ENTRY="${PARSER_DIR}/node_modules/@conventional-commits/parser/package.json"
+
+if [ ! -f "$PARSER_ENTRY" ] || [ "${PARSER_DIR}/package-lock.json" -nt "$PARSER_ENTRY" ]; then
+  npm --prefix "$PARSER_DIR" ci --ignore-scripts --silent
+fi
+
+exec node "${ROOT_DIR}/scripts/check-conventional-commit.ts" --require-commit "$MSG_FILE"

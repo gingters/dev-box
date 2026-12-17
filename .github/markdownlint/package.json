@@ -1,0 +1,11 @@
+{
+  "name": "devbox-markdownlint",
+  "private": true,
+  "description": "Integrity-pinned markdownlint-cli2 (SHA-512 lockfile) for local and CI Markdown linting.",
+  "dependencies": {
+    "markdownlint-cli2": "0.24.2"
+  },
+  "overrides": {
+    "katex": "0.19.1"
+  }
+}

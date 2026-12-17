@@ -1,0 +1,71 @@
+# Headless Devcontainer setup for Raspberry Pi (64-bit arm64) or any Linux Docker host.
+#
+# Quick start:
+#   cp .env.pi.example .env
+#   # Edit .env (DEVBOX_IMAGE, WORKSPACE_DIR, SSH_BIND_IP, SSH_PORT, optional LLM_PROXY_URL)
+#   ./devbox pi-pull
+#   ./devbox pi-up
+#
+# For multiple concurrent projects on the same host, run each project with its own
+# Compose project name (`-p app1`), CONTAINER_NAME, CONTAINER_HOSTNAME, and SSH_PORT.
+# AGY_AUTH_DIR can be safely shared read-only across containers (dev-init only symlinks
+# the two OAuth token files while keeping each container's SQLite DB and history isolated).
+
+services:
+  devbox:
+    image: ${DEVBOX_IMAGE:-ghcr.io/gingters/dev-box:v0.1.0}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ${CONTAINER_NAME:-dev-box-pi}
+    hostname: ${CONTAINER_HOSTNAME:-dev-box-pi}
+    restart: unless-stopped
+    privileged: true
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    user: "1000:1000"
+    # Overrides ENTRYPOINT ["claude"] from docker.io/sbx/claude for standalone Devcontainer mode
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        export DEVBOX_MODE="raspberry-pi"
+        /usr/local/bin/dev-init devcontainer
+        exec sleep infinity
+    ports:
+      - "${SSH_BIND_IP:-127.0.0.1}:${SSH_PORT:-2222}:22"
+    environment:
+      DEVBOX_MODE: raspberry-pi
+      DEVBOX_HOST: ${CONTAINER_HOSTNAME:-dev-box-pi}
+      # Optional local LLM proxy (e.g. http://127.0.0.1:3456 via SSH RemoteForward,
+      # or http://host.docker.internal:3456 if running on the host). Leave empty for direct auth.
+      LLM_PROXY_URL: ${LLM_PROXY_URL:-}
+      LLM_PROXY_API_KEY: ${LLM_PROXY_API_KEY:-via-proxy}
+      CODEX_PROXY_MODEL: ${CODEX_PROXY_MODEL:-}
+      AGY_CLI_DISABLE_AUTO_UPDATE: "true"
+      AGY_AUTH_DIR: /run/devbox/agy-auth
+      DEVBOX_AUTHORIZED_KEYS_SRC: /run/devbox/authorized_keys
+      # Optional GitHub token for Copilot CLI without sharing ~/.copilot across containers:
+      # GH_TOKEN: ${GH_TOKEN:-}
+    volumes:
+      - ${WORKSPACE_DIR:-./workspace}:/workspace
+      # Host SSH public keys (mounted read-only; dev-init copies to ~/.ssh/authorized_keys with 0600)
+      - ${AUTHORIZED_KEYS_FILE:-~/.ssh/authorized_keys}:/run/devbox/authorized_keys:ro
+      # Optional shared read-only directory containing ONLY the two Antigravity OAuth token files
+      - ${AGY_AUTH_DIR:-./auth/antigravity}:/run/devbox/agy-auth:ro
+      # Optional personal Zsh overrides:
+      # - ~/.zshrc.local:/home/agent/.zshrc.local:ro
+      # Per-container Docker-in-Docker storage, SDK caches, and isolated agent state
+      - devbox_docker:/var/lib/docker
+      - devbox_cache:/home/agent/.cache
+      - devbox_nuget:/home/agent/.nuget
+      - devbox_copilot:/home/agent/.copilot
+      - devbox_gemini:/home/agent/.gemini
+    working_dir: /workspace
+
+volumes:
+  devbox_docker:
+  devbox_cache:
+  devbox_nuget:
+  devbox_copilot:
+  devbox_gemini:

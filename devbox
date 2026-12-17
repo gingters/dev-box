@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Helper CLI for building, publishing, and running devbox across
+# Docker Sandboxes (sbx), local Devcontainers, and Raspberry Pi (64-bit arm64).
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+IMAGE="${IMAGE:-dev-box:local}"
+REGISTRY_IMAGE="${REGISTRY_IMAGE:-ghcr.io/gingters/dev-box:v0.1.0}"
+PLATFORMS="${PLATFORMS:-linux/arm64,linux/amd64}"
+SANDBOX="${SANDBOX:-dev-box}"
+WORKSPACE="${WORKSPACE:-$PWD}"
+
+usage() {
+  cat <<EOF
+Usage: ./devbox <command> [args...]
+
+Commands:
+  build [image] [docker-args...]      Build the image locally (default: ${IMAGE})
+  push [registry-image] [platforms]   Build and push via buildx (default: ${REGISTRY_IMAGE}, ${PLATFORMS})
+  sbx-load [image]                    Export image and load it into Docker Sandboxes (sbx)
+  sbx-up <name> <workspace> [image]   Create an sbx sandbox wired for ProxyCommand SSH & Herdr
+  sbx-rm <name> [image]               Remove an sbx sandbox (and optionally its sbx template)
+  pi-send <ssh-host> [image]          Stream a locally built image over SSH to a Raspberry Pi (no registry)
+  pi-pull [compose-args...]           Pull the configured image on a Raspberry Pi (uses .env)
+  pi-up [compose-args...]             Start the headless Devcontainer on a Raspberry Pi
+  pi-down [compose-args...]           Stop the headless Devcontainer on a Raspberry Pi
+  lint [--staged]                     Run all local linters, secret scans, and Trivy checks
+  test-devcontainer [image]           Run end-to-end @devcontainers/cli integration test
+  install-hooks                       Configure git core.hooksPath to .githooks for this repo
+  help                                Show this help message
+
+Examples:
+  ./devbox build dev-box:local
+  ./devbox push ghcr.io/gingters/dev-box:v0.1.0 linux/arm64,linux/amd64
+  ./devbox sbx-load dev-box:local
+  PUBKEY_FILE=~/.ssh/id_ed25519.pub ./devbox sbx-up dev-box ~/dev/my-project dev-box:local
+  ./devbox pi-send pi dev-box:local
+  ./devbox pi-pull && ./devbox pi-up
+EOF
+}
+
+cmd="${1:-help}"
+shift || true
+
+case "$cmd" in
+  build)
+    img="${1:-$IMAGE}"
+    shift || true
+    docker build -t "$img" "$@" "$SCRIPT_DIR"
+    ;;
+  push)
+    reg_img="${1:-$REGISTRY_IMAGE}"
+    platforms="${2:-$PLATFORMS}"
+    shift 2 2>/dev/null || shift $# || true
+    docker buildx build --platform "$platforms" -t "$reg_img" --push "$@" "$SCRIPT_DIR"
+    ;;
+  sbx-load)
+    img="${1:-$IMAGE}"
+    tar_name="$(printf '%s' "$img" | tr '/:' '_-')"
+    tar_file="/tmp/${tar_name}.tar"
+    trap 'rm -f "$tar_file"' EXIT
+    docker save "$img" -o "$tar_file"
+    sbx template load "$tar_file"
+    ;;
+  sbx-up)
+    sandbox="${1:-$SANDBOX}"
+    workspace="${2:-$WORKSPACE}"
+    img="${3:-$IMAGE}"
+    "$SCRIPT_DIR/scripts/sbx-up.sh" "$sandbox" "$workspace" "$img"
+    ;;
+  sbx-rm)
+    sandbox="${1:-$SANDBOX}"
+    img="${2:-}"
+    sbx rm -f "$sandbox" || true
+    if [ -n "$img" ]; then
+      sbx template rm -f "docker.io/library/${img}" || sbx template rm -f "$img" || true
+    fi
+    ;;
+  pi-send)
+    ssh_host="${1:?Usage: ./devbox pi-send <ssh-host> [image]}"
+    img="${2:-$IMAGE}"
+    echo "==> Streaming ${img} over SSH to ${ssh_host}..."
+    if command -v zstd >/dev/null 2>&1 && ssh "$ssh_host" 'command -v zstd >/dev/null 2>&1'; then
+      docker save "$img" | zstd -T0 -3 | ssh "$ssh_host" 'zstd -d | docker load'
+    else
+      docker save "$img" | gzip -1 | ssh "$ssh_host" 'gunzip | docker load'
+    fi
+    ;;
+  pi-pull)
+    docker compose -f "$SCRIPT_DIR/docker-compose.pi.yml" pull "$@"
+    ;;
+  pi-up)
+    docker compose -f "$SCRIPT_DIR/docker-compose.pi.yml" up -d "$@"
+    ;;
+  pi-down)
+    docker compose -f "$SCRIPT_DIR/docker-compose.pi.yml" down "$@"
+    ;;
+  lint)
+    exec "$SCRIPT_DIR/scripts/lint.sh" "$@"
+    ;;
+  test-devcontainer)
+    img="${1:-$IMAGE}"
+    exec "$SCRIPT_DIR/scripts/test-devcontainer.sh" "$img"
+    ;;
+  install-hooks)
+    if ! git -C "$SCRIPT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+      echo "Error: $SCRIPT_DIR is not a git repository yet. Run 'git init' first." >&2
+      exit 1
+    fi
+    git_root="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
+    if [ "$git_root" != "$SCRIPT_DIR" ]; then
+      echo "Error: git root ($git_root) differs from $SCRIPT_DIR. Run 'git init' inside $SCRIPT_DIR first." >&2
+      exit 1
+    fi
+    chmod +x "$SCRIPT_DIR/.githooks/pre-commit" "$SCRIPT_DIR/.githooks/commit-msg" "$SCRIPT_DIR/scripts/lint.sh"
+    git -C "$SCRIPT_DIR" config core.hooksPath .githooks
+    echo "Git hooks enabled: core.hooksPath=.githooks"
+    ;;
+  help|-h|--help)
+    usage
+    ;;
+  *)
+    echo "Unknown command: $cmd" >&2
+    usage >&2
+    exit 2
+    ;;
+esac
