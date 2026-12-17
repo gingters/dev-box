@@ -155,7 +155,7 @@ jobs:
             --output "/out/devbox-${TAG_NAME}-linux-${ARCH}-trivy-sbom.txt" \
             "/out/devbox-${TAG_NAME}-linux-${ARCH}-trivy-sbom.json"
 
-          # 3. Trivy image vulnerability & secret scan (run once to JSON, convert to table)
+          # 3. Trivy image vulnerability & secret scan (run once to JSON, convert to SARIF & table)
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "${PWD}/scan-artifacts:/out" \
@@ -165,6 +165,14 @@ jobs:
             --format json \
             --output "/out/devbox-${TAG_NAME}-linux-${ARCH}-trivy-image.json" \
             "$local_img"
+
+          docker run --rm \
+            -v "${PWD}/scan-artifacts:/out" \
+            "${TRIVY_IMAGE}" convert \
+            --scanners vuln,secret \
+            --format sarif \
+            --output "/out/devbox-${TAG_NAME}-linux-${ARCH}-trivy-image.sarif" \
+            "/out/devbox-${TAG_NAME}-linux-${ARCH}-trivy-image.json"
 
           docker run --rm \
             -v "${PWD}/scan-artifacts:/out" \
@@ -375,16 +383,16 @@ jobs:
           MANIFEST_DIGEST: ${{ needs.merge-manifests.outputs.manifest_digest }}
         run: node scripts/open-signed-digest-pr.ts "${TAG_NAME}" "${MANIFEST_DIGEST}"
 
-      - name: Upload SBOM SARIF (amd64) to GitHub Code Scanning
+      - name: Upload Image SARIF (amd64) to GitHub Code Scanning
         uses: github/codeql-action/upload-sarif@85fbd84f16fa50e45d9220231f4d97196476e3bf # codeql-bundle-v2.27.7
         continue-on-error: true
         with:
-          sarif_file: release-artifacts/devbox-${{ needs.release-please.outputs.tag_name }}-linux-amd64-trivy-sbom.sarif
-          category: trivy-sbom-amd64
+          sarif_file: release-artifacts/devbox-${{ needs.release-please.outputs.tag_name }}-linux-amd64-trivy-image.sarif
+          category: trivy-image-amd64
 
-      - name: Upload SBOM SARIF (arm64) to GitHub Code Scanning
+      - name: Upload Image SARIF (arm64) to GitHub Code Scanning
         uses: github/codeql-action/upload-sarif@85fbd84f16fa50e45d9220231f4d97196476e3bf # codeql-bundle-v2.27.7
         continue-on-error: true
         with:
-          sarif_file: release-artifacts/devbox-${{ needs.release-please.outputs.tag_name }}-linux-arm64-trivy-sbom.sarif
-          category: trivy-sbom-arm64
+          sarif_file: release-artifacts/devbox-${{ needs.release-please.outputs.tag_name }}-linux-arm64-trivy-image.sarif
+          category: trivy-image-arm64
