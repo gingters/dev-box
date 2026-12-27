@@ -134,6 +134,12 @@ echo "==> Running end-to-end checks inside Dev Container..."
     ls /etc/ssh/ssh_host_*_key >/dev/null
     echo "sshd:        running + host keys generated"
 
+    # Verify default shell is zsh and Herdr config explicitly pins zsh for new panes
+    test "${SHELL:-}" = "/usr/bin/zsh"
+    herdr config check >/dev/null
+    grep -q "default_shell = \"/usr/bin/zsh\"" "$HOME/.config/herdr/config.toml"
+    echo "shell/herdr: /usr/bin/zsh OK"
+
     # Verify herdr server & all 4 agent integrations (buffer output to avoid pipefail SIGPIPE)
     herdr_srv="$(herdr status server)"
     grep -q "status: running" <<< "$herdr_srv"

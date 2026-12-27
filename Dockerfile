@@ -240,7 +240,8 @@ RUN arch="$(dpkg --print-architecture)"; \
 # 9. PATH, SSHD, init script, Oh My Zsh + Powerlevel10k + DevBox banner
 #    (Clone by exact 40-char commit SHA as USER 1000 & COPY --chown=1000:1000)
 # -----------------------------------------------------------------------------
-ENV PATH="/usr/local/cargo/bin:/usr/local/go/bin:/go/bin:/home/agent/.local/bin:/opt/python/bin:/usr/local/share/npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/share/dotnet"
+ENV SHELL=/usr/bin/zsh \
+    PATH="/usr/local/cargo/bin:/usr/local/go/bin:/go/bin:/home/agent/.local/bin:/opt/python/bin:/usr/local/share/npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/share/dotnet"
 
 COPY config/sshd-devbox.conf /etc/ssh/sshd_config.d/99-devbox.conf
 COPY --chmod=0755 scripts/dev-init.sh /usr/local/bin/dev-init
@@ -267,6 +268,7 @@ COPY --chown=1000:1000 config/zshrc /home/agent/.zshrc
 COPY --chown=1000:1000 config/p10k.zsh /home/agent/.p10k.zsh
 COPY --chown=1000:1000 --chmod=0755 config/devbox-banner.sh /home/agent/.config/devbox-banner.sh
 COPY --chown=1000:1000 config/devbox-ghostty.zsh /home/agent/.config/devbox-ghostty.zsh
+COPY --chown=1000:1000 config/herdr-config.toml /home/agent/.config/herdr/config.toml
 
 # -----------------------------------------------------------------------------
 # 10. Pre-install Herdr integrations for all 4 coding agents

@@ -15,6 +15,11 @@ setup_env() {
   sudo mkdir -p /run/devbox
   sudo chown "$(id -u):$(id -g)" /run/devbox
 
+  export SHELL="${SHELL:-/usr/bin/zsh}"
+  if [ "$SHELL" = "/bin/sh" ] || [ "$SHELL" = "/bin/bash" ]; then
+    export SHELL="/usr/bin/zsh"
+  fi
+
   # Optional local LLM proxy routing (e.g. local host proxy or via SSH RemoteForward).
   # Opt-in: if LLM_PROXY_URL is unset, Claude Code & Codex use standard direct authentication.
   local proxy_url="${LLM_PROXY_URL:-}"
@@ -30,6 +35,7 @@ setup_env() {
   # Never write real user API keys or OAuth tokens to this file.
   {
     for var in \
+      SHELL \
       DEVBOX_MODE \
       DEVBOX_HOST \
       LLM_PROXY_URL \
@@ -186,7 +192,14 @@ start_herdr() {
     return 0
   fi
   echo "[dev-init] starting herdr server in background..."
+  export SHELL="/usr/bin/zsh"
   mkdir -p "$HOME/.config/herdr"
+  if [ ! -f "$HOME/.config/herdr/config.toml" ]; then
+    cat > "$HOME/.config/herdr/config.toml" <<'EOF'
+[terminal]
+default_shell = "/usr/bin/zsh"
+EOF
+  fi
   nohup herdr server >"$HOME/.config/herdr/dev-init-server.log" 2>&1 </dev/null &
   for _ in $(seq 1 20); do
     if grep -q 'status: running' < <(herdr status server 2>/dev/null); then
