@@ -38,7 +38,8 @@ jobs:
           if [ "$PR_AUTHOR" = "dependabot[bot]" ] \
             || [ "$PR_AUTHOR" = "github-actions[bot]" ] \
             || [[ "$PR_HEAD_REF" == release-please--* ]] \
-            || [[ "$PR_HEAD_REF" == chore/pin-digest-* ]]; then
+            || [[ "$PR_HEAD_REF" == chore/pin-digest-* ]] \
+            || [[ "$PR_HEAD_REF" == chore/update-dockerfile-deps ]]; then
             echo "Automated PR (${PR_AUTHOR} / ${PR_HEAD_REF}) — exempted from non-conventional title check."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
@@ -116,12 +117,12 @@ jobs:
         run: |
           set -euo pipefail
           {
-            for f in scripts/trivy-summary.ts scripts/trivy-fs-summary.ts scripts/trivy-gate.ts scripts/check-conventional-commit.ts scripts/open-signed-digest-pr.ts; do
+            for f in scripts/trivy-summary.ts scripts/trivy-fs-summary.ts scripts/trivy-gate.ts scripts/check-conventional-commit.ts scripts/open-signed-digest-pr.ts scripts/update-dockerfile-deps.ts; do
               node --no-warnings -e 'const fs = require("node:fs"), { stripTypeScriptTypes } = require("node:module"); process.stdout.write(stripTypeScriptTypes(fs.readFileSync(process.argv[1], "utf8")));' "$f" \
                 | node --input-type=module --check
             done
           } 2>&1 | tee ci-reports/ts-syntax.txt
-          echo "| TypeScript syntax (\`node\`) | PASS | 5 scripts checked |" >> ci-reports/SUMMARY.md
+          echo "| TypeScript syntax (\`node\`) | PASS | 6 scripts checked |" >> ci-reports/SUMMARY.md
 
       - name: Validate JSON files
         run: |
@@ -155,6 +156,7 @@ jobs:
             .yamllint.yml
             .trivyignore.yaml
             .github/dependabot.yml
+            .github/zizmor.yml
             .github/workflows
 
       - name: Record yamllint status

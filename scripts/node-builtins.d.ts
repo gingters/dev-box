@@ -23,10 +23,16 @@ declare const Buffer: {
   ): { toString(encoding: "utf8" | "base64"): string };
 };
 
+interface FetchHeaders {
+  get(name: string): string | null;
+}
+
 interface FetchResponse {
   readonly ok: boolean;
   readonly status: number;
+  readonly headers: FetchHeaders;
   text(): Promise<string>;
+  arrayBuffer(): Promise<ArrayBuffer>;
 }
 
 declare function fetch(
@@ -41,13 +47,27 @@ declare function fetch(
 declare module "node:fs" {
   export function existsSync(path: string): boolean;
   export function readFileSync(path: string, encoding: "utf8"): string;
+  export function writeFileSync(path: string, data: string, encoding: "utf8"): void;
   export function readdirSync(path: string): string[];
   const fs: {
     existsSync: typeof existsSync;
     readFileSync: typeof readFileSync;
+    writeFileSync: typeof writeFileSync;
     readdirSync: typeof readdirSync;
   };
   export default fs;
+}
+
+declare module "node:crypto" {
+  export interface Hash {
+    update(data: Uint8Array | string): Hash;
+    digest(encoding: "hex"): string;
+  }
+  export function createHash(algorithm: "sha256" | "sha512"): Hash;
+  const crypto: {
+    createHash: typeof createHash;
+  };
+  export default crypto;
 }
 
 declare module "node:path" {
