@@ -1,0 +1,44 @@
+name: Update Pinned Dockerfile Dependencies
+
+on:
+  schedule:
+    # Weekly on Mondays at 06:00 UTC (runs alongside Dependabot)
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      cooldown_days:
+        description: "Minimum release age in days before updating"
+        required: false
+        default: "3"
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: update-dockerfile-deps
+  cancel-in-progress: false
+
+jobs:
+  update-deps:
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Generate GitHub App token (for signed PR creation)
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Check upstream releases and open signed PR if needed
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          COOLDOWN_DAYS: ${{ inputs.cooldown_days || '3' }}
+        run: node scripts/update-dockerfile-deps.ts --open-pr

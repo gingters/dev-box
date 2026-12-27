@@ -27,6 +27,7 @@ Commands:
   pi-up [compose-args...]             Start the headless Devcontainer on a Raspberry Pi
   pi-down [compose-args...]           Stop the headless Devcontainer on a Raspberry Pi
   lint [--staged]                     Run all local linters, secret scans, and Trivy checks
+  update-deps [--check] [--cooldown-days N]  Update pinned Dockerfile toolchains & checksums
   test-devcontainer [image]           Run end-to-end @devcontainers/cli integration test
   install-hooks                       Configure git core.hooksPath to .githooks for this repo
   help                                Show this help message
@@ -99,6 +100,9 @@ case "$cmd" in
     ;;
   lint)
     exec "$SCRIPT_DIR/scripts/lint.sh" "$@"
+    ;;
+  update-deps)
+    exec node "$SCRIPT_DIR/scripts/update-dockerfile-deps.ts" "$@"
     ;;
   test-devcontainer)
     img="${1:-$IMAGE}"
