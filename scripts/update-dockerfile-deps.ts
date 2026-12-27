@@ -214,12 +214,16 @@ async function updateNode(
   if (compareSemver(candidate, current) <= 0) return content;
 
   const sums = await fetchText(`https://nodejs.org/dist/v${candidate}/SHASUMS256.txt`);
-  const arm64 = sums.match(
-    new RegExp(`^([0-9a-f]{64})\\s+node-v${candidate.replace(/\./g, "\\.")}-linux-arm64\\.tar\\.gz$`, "m"),
-  )?.[1];
-  const amd64 = sums.match(
-    new RegExp(`^([0-9a-f]{64})\\s+node-v${candidate.replace(/\./g, "\\.")}-linux-x64\\.tar\\.gz$`, "m"),
-  )?.[1];
+  const armTarget = `node-v${candidate}-linux-arm64.tar.gz`;
+  const amdTarget = `node-v${candidate}-linux-x64.tar.gz`;
+  let arm64: string | undefined;
+  let amd64: string | undefined;
+  for (const line of sums.split(/\r?\n/)) {
+    const parts = line.trim().split(/\s+/);
+    if (parts.length !== 2 || !/^[0-9a-f]{64}$/.test(parts[0])) continue;
+    if (parts[1] === armTarget) arm64 = parts[0];
+    if (parts[1] === amdTarget) amd64 = parts[0];
+  }
   if (!arm64 || !amd64) {
     throw new Error(`Missing Node.js ${candidate} checksums in SHASUMS256.txt`);
   }
