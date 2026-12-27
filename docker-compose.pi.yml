@@ -13,7 +13,7 @@
 
 services:
   devbox:
-    image: ${DEVBOX_IMAGE:-ghcr.io/gingters/dev-box:v0.1.1@sha256:1965954c561e8cef612e016a12c4593f65e02b484e23b549bb2a5ce9ec34f00e}
+    image: ${DEVBOX_IMAGE:-ghcr.io/gingters/dev-box:v0.1.2@sha256:7adebe4a859affa5a7e21d6af2739d4f9bfaea3c8ab556bfbfd46f1520125354}
     build:
       context: .
       dockerfile: Dockerfile

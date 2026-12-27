@@ -31,7 +31,7 @@ All pinned versions live in one `ARG` block at the top of [`Dockerfile`](Dockerf
 Multi-arch images (`linux/amd64` + `linux/arm64`) are published automatically on every Release Please release. Always pull by **tag + SHA-256 manifest digest** (never floating `:latest`); the exact digest is published in each [GitHub Release](https://github.com/gingters/dev-box/releases) and updated here automatically via `scripts/pin-release-digest.sh`:
 
 ```bash
-docker pull ghcr.io/gingters/dev-box:v0.1.1@sha256:1965954c561e8cef612e016a12c4593f65e02b484e23b549bb2a5ce9ec34f00e
+docker pull ghcr.io/gingters/dev-box:v0.1.2@sha256:7adebe4a859affa5a7e21d6af2739d4f9bfaea3c8ab556bfbfd46f1520125354
 ```
 
 You can also inspect the current multi-arch digest for any release tag at any time:
