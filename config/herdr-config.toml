@@ -1,0 +1,6 @@
+# Default Herdr configuration for devbox containers.
+# Ensures interactive Herdr panes always launch Zsh even when herdr server
+# is bootstrapped from a non-login /bin/sh entrypoint.
+
+[terminal]
+default_shell = "/usr/bin/zsh"

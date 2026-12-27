@@ -2,6 +2,7 @@
 # Ensures all toolchains, coding agents, and runtime proxy env vars work over sshd.
 
 export HOME="/home/agent"
+export SHELL="/usr/bin/zsh"
 export DOTNET_ROOT="/usr/share/dotnet"
 export DOTNET_RUNNING_IN_CONTAINER="true"
 export DOTNET_USE_POLLING_FILE_WATCHER="true"
