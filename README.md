@@ -15,7 +15,7 @@ All pinned versions live in one `ARG` block at the top of [`Dockerfile`](Dockerf
 | Layer | Tools |
 |---|---|
 | **Base (`docker.io/sbx/claude:latest`)** | Debian 13 (Trixie), user `agent` (UID 1000, `sudo`, `docker`), **Docker Engine 29.x** (`dockerd`, `containerd`, `buildx`, `compose`), **Claude Code**, `git`, **GitHub CLI (`gh`)**, **Python 3.14** (`pip`, `uv`), `tmux`, `socat`, `jq`, `ripgrep` |
-| **Coding Agents** | **Claude Code**, **Codex CLI** (`@openai/codex`), **GitHub Copilot CLI** (`@github/copilot`), **Antigravity CLI** (`antigravity`) |
+| **Coding Agents** | **Claude Code**, **Codex CLI** (`@openai/codex`), **GitHub Copilot CLI** (`@github/copilot`), **Antigravity CLI** (`agy` / `antigravity`) |
 | **Multiplexer & Hooks** | **Herdr** (`herdr`) + pre-installed agent integrations for all 4 agents (`claude`, `codex`, `copilot`, `antigravity-cli`) |
 | **Toolchains** | **.NET SDK** (LTS), **Node.js 24** (official tarball, no `nvm`), **Go**, **Rust** (`rustup`, `cargo`, `rustfmt`, `clippy`), **Playwright + Chromium + FFmpeg** |
 | **Shell & Remote Access** | **Zsh** (Oh My Zsh, Powerlevel10k, `git` & `dotnet` plugins, `zsh-autosuggestions`, `zsh-syntax-highlighting`, `fzf`, cached completions for `docker`/`herdr`/`gh`), dynamic **`DEVBOX <HOSTNAME>`** startup banner (+ Ghostty resize support), key-only **OpenSSH Server** |

@@ -194,7 +194,8 @@ RUN arch="$(dpkg --print-architecture)"; \
     rm -f /tmp/antigravity-cli.tar.gz; \
     agy_bin="$(find /opt/antigravity-cli -maxdepth 3 -type f -name antigravity | head -n 1)"; \
     chmod +x "$agy_bin"; \
-    ln -sf "$agy_bin" /usr/local/bin/antigravity
+    ln -sf "$agy_bin" /usr/local/bin/antigravity; \
+    ln -sf "$agy_bin" /usr/local/bin/agy
 
 # -----------------------------------------------------------------------------
 # 7. Playwright via SHA-512 lockfile + `npm ci --ignore-scripts` + Chromium/FFmpeg
