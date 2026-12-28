@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/gingters/dev-box/compare/v0.1.2...v0.1.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* **agents:** expose agy symlink for Antigravity CLI ([0e7c18f](https://github.com/gingters/dev-box/commit/0e7c18f73ab372c0947ba4530c14bd08e0ced38b))
+
 ## [0.1.2](https://github.com/gingters/dev-box/compare/v0.1.1...v0.1.2) (2026-12-27)
 
 
